@@ -1,5 +1,6 @@
 import {
   AuthResponse,
+  BackupScope,
   ChatConversationSummary,
   ChatMessage,
   DockerBuild,
@@ -8,6 +9,7 @@ import {
   PullRequest,
   QATestRun,
   ReleasePipeline,
+  SystemBackup,
   Task,
   User,
   UserRole,
@@ -207,6 +209,24 @@ export const api = {
     return fetchJson('/api/messages/mark-read', {
       method: 'POST',
       body: JSON.stringify({ peerId }),
+    });
+  },
+
+  // System Backups (Manager only)
+  async getBackups(): Promise<SystemBackup[]> {
+    return fetchJson<SystemBackup[]>('/api/actions/backup');
+  },
+
+  async createBackup(label: string, scope: BackupScope): Promise<SystemBackup> {
+    return fetchJson<SystemBackup>('/api/actions/backup', {
+      method: 'POST',
+      body: JSON.stringify({ label, scope }),
+    });
+  },
+
+  async deleteBackup(id: string): Promise<{ success: boolean }> {
+    return fetchJson<{ success: boolean }>(`/api/actions/backup/${id}`, {
+      method: 'DELETE',
     });
   },
 };

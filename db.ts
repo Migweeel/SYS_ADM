@@ -76,7 +76,7 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
 }
 
 export async function nextSeqId(
-  sequenceName: 'task_id_seq' | 'pr_id_seq' | 'build_id_seq' | 'qa_id_seq' | 'release_id_seq',
+  sequenceName: 'task_id_seq' | 'pr_id_seq' | 'build_id_seq' | 'qa_id_seq' | 'release_id_seq' | 'backup_id_seq',
   prefix: string,
   padLength = 0
 ): Promise<string> {
@@ -223,11 +223,24 @@ async function initializeDatabase(): Promise<void> {
         target_role TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS system_backups (
+        id TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        scope TEXT NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'operational', 'team_and_releases')),
+        status TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'failed')),
+        created_by TEXT NOT NULL,
+        record_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+        size_kb INTEGER NOT NULL DEFAULT 0,
+        snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
       CREATE SEQUENCE IF NOT EXISTS task_id_seq START WITH 106;
       CREATE SEQUENCE IF NOT EXISTS pr_id_seq START WITH 894;
       CREATE SEQUENCE IF NOT EXISTS build_id_seq START WITH 4092;
       CREATE SEQUENCE IF NOT EXISTS qa_id_seq START WITH 505;
       CREATE SEQUENCE IF NOT EXISTS release_id_seq START WITH 92;
+      CREATE SEQUENCE IF NOT EXISTS backup_id_seq START WITH 101;
     `);
 
     // Always ensure the embedded Manager account exists

@@ -51,6 +51,28 @@ export interface ChatConversationSummary {
   unreadCount: number;
 }
 
+export type BackupScope = 'full' | 'operational' | 'team_and_releases';
+
+export interface SystemBackup {
+  id: string;
+  label: string;
+  scope: BackupScope;
+  status: 'completed' | 'failed';
+  createdBy: string;
+  recordCounts: {
+    users?: number;
+    tasks?: number;
+    pullRequests?: number;
+    dockerBuilds?: number;
+    qaRuns?: number;
+    releases?: number;
+    messages?: number;
+    notifications?: number;
+  };
+  sizeKb: number;
+  createdAt: string;
+}
+
 export interface MetricSnapshot {
   timestamp: string;
   cpuUsagePercent: number;

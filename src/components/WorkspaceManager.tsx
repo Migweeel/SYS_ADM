@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { ReleasePipeline, User } from '../types';
+import { BackupScope, ReleasePipeline, SystemBackup, User } from '../types';
 import { api } from '../api';
 import {
   CheckCircle2,
   Clock,
+  Database,
+  Download,
+  Loader2,
   Rocket,
-  Shield,
+  Trash2,
   Users,
 } from 'lucide-react';
 
@@ -14,12 +17,19 @@ interface WorkspaceManagerProps {
   onCreateTask: (title: string, description: string) => void;
 }
 
+const backupScopeLabels: Record<BackupScope, string> = {
+  full: 'Full System Snapshot',
+  operational: 'Operational Data',
+  team_and_releases: 'Team & Releases',
+};
+
 export const WorkspaceManager: React.FC<WorkspaceManagerProps> = ({
   user,
   onCreateTask,
 }) => {
   const [team, setTeam] = useState<User[]>([]);
   const [releases, setReleases] = useState<ReleasePipeline[]>([]);
+  const [backups, setBackups] = useState<SystemBackup[]>([]);
   const [loadingTeam, setLoadingTeam] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
@@ -30,15 +40,24 @@ export const WorkspaceManager: React.FC<WorkspaceManagerProps> = ({
   const [deploying, setDeploying] = useState(false);
   const [releaseSuccess, setReleaseSuccess] = useState<string | null>(null);
 
+  // System backup form state
+  const [backupLabel, setBackupLabel] = useState('Daily Production Snapshot');
+  const [backupScope, setBackupScope] = useState<BackupScope>('full');
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [deletingBackupId, setDeletingBackupId] = useState<string | null>(null);
+  const [backupSuccess, setBackupSuccess] = useState<string | null>(null);
+
   const loadData = async () => {
     setLoadingTeam(true);
     try {
-      const [teamData, releaseData] = await Promise.all([
+      const [teamData, releaseData, backupData] = await Promise.all([
         api.getTeam(),
         api.getReleases(),
+        api.getBackups(),
       ]);
       setTeam(teamData);
       setReleases(releaseData);
+      setBackups(backupData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -82,6 +101,46 @@ export const WorkspaceManager: React.FC<WorkspaceManagerProps> = ({
     } finally {
       setDeploying(false);
     }
+  };
+
+  const handleCreateBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingBackup(true);
+    setBackupSuccess(null);
+
+    try {
+      const created = await api.createBackup(backupLabel.trim(), backupScope);
+      setBackups((prev) => [created, ...prev]);
+      setBackupSuccess(
+        `Backup ${created.id} ("${created.label}") saved to PostgreSQL (${created.sizeKb} KB).`
+      );
+    } catch (err: any) {
+      alert(err.message || 'Failed to create system backup');
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
+  const handleDeleteBackup = async (id: string) => {
+    setDeletingBackupId(id);
+    try {
+      await api.deleteBackup(id);
+      setBackups((prev) => prev.filter((b) => b.id !== id));
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete backup');
+    } finally {
+      setDeletingBackupId(null);
+    }
+  };
+
+  const formatRecordSummary = (counts: SystemBackup['recordCounts']) => {
+    const parts: string[] = [];
+    if (counts.users !== undefined) parts.push(`${counts.users} users`);
+    if (counts.tasks !== undefined) parts.push(`${counts.tasks} tasks`);
+    if (counts.pullRequests !== undefined) parts.push(`${counts.pullRequests} PRs`);
+    if (counts.releases !== undefined) parts.push(`${counts.releases} releases`);
+    if (counts.messages !== undefined) parts.push(`${counts.messages} msgs`);
+    return parts.join(' · ') || 'Snapshot saved';
   };
 
   const unverifiedCount = team.filter((m) => !m.verified).length;
@@ -286,6 +345,141 @@ export const WorkspaceManager: React.FC<WorkspaceManagerProps> = ({
                 {deploying ? 'Publishing update to users...' : `Launch Update to ${environment === 'production' ? 'All Users' : 'Test Group'}`}
               </button>
             </form>
+          </div>
+
+          {/* System Backup & Snapshot Card */}
+          <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl p-5 shadow-xs">
+            <div className="flex items-center justify-between mb-1">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Database className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <span>System Backup & Snapshots (Manager Only)</span>
+              </h2>
+              <span className="text-[11px] text-slate-400">
+                {backups.length} Saved
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-4">
+              Capture a live PostgreSQL snapshot of company users, tasks, pull requests, releases, and messages, and download it as JSON anytime.
+            </p>
+
+            {backupSuccess && (
+              <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{backupSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateBackup} className="space-y-3 mb-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Backup Label
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={backupLabel}
+                    onChange={(e) => setBackupLabel(e.target.value)}
+                    placeholder="e.g. Pre-Release v2.2 Snapshot"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Backup Scope
+                  </label>
+                  <select
+                    value={backupScope}
+                    onChange={(e) => setBackupScope(e.target.value as BackupScope)}
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="full">Full System Snapshot (All Tables)</option>
+                    <option value="operational">Operational Data (Tasks, PRs, Builds, QA)</option>
+                    <option value="team_and_releases">Team Roster & Releases Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingBackup}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-md transition-colors shadow-xs disabled:opacity-50"
+              >
+                {creatingBackup ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Capturing PostgreSQL Snapshot...</span>
+                  </>
+                ) : (
+                  <>
+                    <Database className="h-3.5 w-3.5" />
+                    <span>Create System Backup Now</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Saved Backups List */}
+            <div>
+              <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                Recent System Backups
+              </h3>
+              {backups.length === 0 ? (
+                <div className="p-4 text-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-400">
+                  No backups captured yet. Click &ldquo;Create System Backup Now&rdquo; to save a snapshot.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                  {backups.map((b) => (
+                    <div
+                      key={b.id}
+                      className="p-3 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                            {b.id}
+                          </span>
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {b.label}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
+                            {backupScopeLabels[b.scope]}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {formatRecordSummary(b.recordCounts)} · <span className="font-mono">{b.sizeKb} KB</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Saved by @{b.createdBy} · {new Date(b.createdAt).toLocaleString()}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <a
+                          href={`/api/actions/backup/${b.id}/download`}
+                          download={`sysops-backup-${b.id}.json`}
+                          className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download JSON</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBackup(b.id)}
+                          disabled={deletingBackupId === b.id}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-40"
+                          title="Delete backup"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
         </div>

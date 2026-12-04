@@ -200,6 +200,19 @@ function mapNotificationRow(row: any) {
   };
 }
 
+function mapBackupRow(row: any) {
+  return {
+    id: row.id,
+    label: row.label,
+    scope: row.scope,
+    status: row.status,
+    createdBy: row.created_by,
+    recordCounts: row.record_counts || {},
+    sizeKb: Number(row.size_kb) || 0,
+    createdAt: toIso(row.created_at),
+  };
+}
+
 async function createNotification(input: {
   title: string;
   message: string;
@@ -543,6 +556,7 @@ app.patch(
         await client.query(`UPDATE qa_runs SET triggered_by = $1 WHERE triggered_by = $2`, [nextUsername, oldUsername]);
         await client.query(`UPDATE releases SET triggered_by = $1 WHERE triggered_by = $2`, [nextUsername, oldUsername]);
         await client.query(`UPDATE releases SET approved_by = $1 WHERE approved_by = $2`, [nextUsername, oldUsername]);
+        await client.query(`UPDATE system_backups SET created_by = $1 WHERE created_by = $2`, [nextUsername, oldUsername]);
         await client.query(`UPDATE messages SET sender_username = $1 WHERE sender_id = $2`, [nextUsername, currentUser.id]);
       }
 
@@ -1078,6 +1092,179 @@ app.get(
        ORDER BY timestamp DESC`
     );
     return res.json(result.rows.map(mapReleaseRow));
+  })
+);
+
+const VALID_BACKUP_SCOPES = ['full', 'operational', 'team_and_releases'] as const;
+
+// GET /api/actions/backup - List saved system backups (Manager only)
+app.get(
+  '/api/actions/backup',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const currentUser = (req as any).user as StoredUser;
+    if (currentUser.role !== 'Manager') {
+      return res.status(403).json({ error: 'System backup access is restricted to Team Managers.' });
+    }
+
+    const result = await query(
+      `SELECT id, label, scope, status, created_by, record_counts, size_kb, created_at
+       FROM system_backups
+       ORDER BY created_at DESC
+       LIMIT 25`
+    );
+    return res.json(result.rows.map(mapBackupRow));
+  })
+);
+
+// POST /api/actions/backup - Create a real PostgreSQL snapshot backup (Manager only)
+app.post(
+  '/api/actions/backup',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const currentUser = (req as any).user as StoredUser;
+    if (currentUser.role !== 'Manager') {
+      return res.status(403).json({ error: 'Only Team Managers can trigger system backups.' });
+    }
+
+    const { label, scope = 'full' } = req.body;
+    if (!VALID_BACKUP_SCOPES.includes(scope)) {
+      return res.status(400).json({ error: 'Invalid backup scope.' });
+    }
+
+    const cleanLabel =
+      (label && String(label).trim()) ||
+      `System Backup (${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
+
+    const snapshot: Record<string, unknown> = {
+      exportedAt: new Date().toISOString(),
+      exportedBy: currentUser.username,
+      scope,
+    };
+    const recordCounts: Record<string, number> = {};
+
+    if (scope === 'full' || scope === 'team_and_releases') {
+      const usersRes = await query(
+        `SELECT id, username, name, role, verified, created_at FROM users ORDER BY created_at ASC`
+      );
+      snapshot.users = usersRes.rows;
+      recordCounts.users = usersRes.rows.length;
+
+      const relRes = await query(`SELECT * FROM releases ORDER BY timestamp DESC`);
+      snapshot.releases = relRes.rows;
+      recordCounts.releases = relRes.rows.length;
+    }
+
+    if (scope === 'full' || scope === 'operational') {
+      const [tasksRes, prsRes, buildsRes, qaRes] = await Promise.all([
+        query(`SELECT * FROM tasks ORDER BY created_at DESC`),
+        query(`SELECT * FROM pull_requests ORDER BY created_at DESC`),
+        query(`SELECT * FROM docker_builds ORDER BY timestamp DESC`),
+        query(`SELECT * FROM qa_runs ORDER BY executed_at DESC`),
+      ]);
+      snapshot.tasks = tasksRes.rows;
+      snapshot.pullRequests = prsRes.rows;
+      snapshot.dockerBuilds = buildsRes.rows;
+      snapshot.qaRuns = qaRes.rows;
+      recordCounts.tasks = tasksRes.rows.length;
+      recordCounts.pullRequests = prsRes.rows.length;
+      recordCounts.dockerBuilds = buildsRes.rows.length;
+      recordCounts.qaRuns = qaRes.rows.length;
+    }
+
+    if (scope === 'full') {
+      const [msgRes, notifRes] = await Promise.all([
+        query(`SELECT * FROM messages ORDER BY created_at DESC`),
+        query(`SELECT * FROM notifications ORDER BY timestamp DESC`),
+      ]);
+      snapshot.messages = msgRes.rows;
+      snapshot.notifications = notifRes.rows;
+      recordCounts.messages = msgRes.rows.length;
+      recordCounts.notifications = notifRes.rows.length;
+    }
+
+    const snapshotJson = JSON.stringify(snapshot);
+    const sizeKb = Math.max(1, Math.ceil(Buffer.byteLength(snapshotJson, 'utf8') / 1024));
+    const backupId = await nextSeqId('backup_id_seq', 'BKP');
+
+    const insertRes = await query(
+      `INSERT INTO system_backups (id, label, scope, status, created_by, record_counts, size_kb, snapshot, created_at)
+       VALUES ($1, $2, $3, 'completed', $4, $5::jsonb, $6, $7::jsonb, NOW())
+       RETURNING id, label, scope, status, created_by, record_counts, size_kb, created_at`,
+      [backupId, cleanLabel, scope, currentUser.username, JSON.stringify(recordCounts), sizeKb, snapshotJson]
+    );
+
+    const created = mapBackupRow(insertRes.rows[0]);
+
+    await createNotification({
+      title: 'System Backup Completed',
+      message: `Backup ${created.id} ("${created.label}", ${created.sizeKb} KB) saved by @${currentUser.username}.`,
+      type: 'success',
+      targetRole: 'Manager',
+    });
+
+    return res.status(201).json(created);
+  })
+);
+
+// GET /api/actions/backup/:id/download - Download JSON snapshot (Manager only)
+app.get(
+  '/api/actions/backup/:id/download',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const currentUser = (req as any).user as StoredUser;
+    if (currentUser.role !== 'Manager') {
+      return res.status(403).json({ error: 'Only Team Managers can download system backups.' });
+    }
+
+    const { id } = req.params;
+    const result = await query(
+      `SELECT id, label, scope, created_by, record_counts, size_kb, snapshot, created_at
+       FROM system_backups
+       WHERE id = $1
+       LIMIT 1`,
+      [id]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Backup not found.' });
+    }
+
+    const row = result.rows[0];
+    const exportPayload = {
+      backupId: row.id,
+      label: row.label,
+      scope: row.scope,
+      createdBy: row.created_by,
+      createdAt: toIso(row.created_at),
+      recordCounts: row.record_counts,
+      data: row.snapshot,
+    };
+
+    const safeFileName = `sysops-backup-${String(row.id).replace(/[^A-Za-z0-9_-]/g, '')}.json`;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+    return res.send(JSON.stringify(exportPayload, null, 2));
+  })
+);
+
+// DELETE /api/actions/backup/:id - Delete a saved backup (Manager only)
+app.delete(
+  '/api/actions/backup/:id',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const currentUser = (req as any).user as StoredUser;
+    if (currentUser.role !== 'Manager') {
+      return res.status(403).json({ error: 'Only Team Managers can delete system backups.' });
+    }
+
+    const { id } = req.params;
+    const result = await query(`DELETE FROM system_backups WHERE id = $1 RETURNING id`, [id]);
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Backup not found.' });
+    }
+
+    return res.json({ success: true, message: `Backup ${id} deleted.` });
   })
 );
 
