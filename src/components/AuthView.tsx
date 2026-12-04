@@ -133,7 +133,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
               <select
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-                className="w-full appearance-none rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 pr-10 text-sm text-slate-900 dark:text-slate-100 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
+                className="no-native-arrow w-full appearance-none rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 pr-10 text-sm text-slate-900 dark:text-slate-100 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
               >
                 {availableRoles.map((r) => (
                   <option key={r.key} value={r.key}>

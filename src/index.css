@@ -16,6 +16,21 @@
   }
 }
 
+select.no-native-arrow {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+}
+
+select.no-native-arrow::-ms-expand {
+  display: none;
+}
+
+select.no-native-arrow::picker-icon {
+  display: none;
+}
+
 /* Custom scrollbars for dashboard widgets and logs */
 ::-webkit-scrollbar {
   width: 6px;
