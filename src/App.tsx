@@ -216,16 +216,10 @@ export default function App() {
       
       {/* Clean Sidebar Navigation */}
       <Sidebar
-        user={user}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        onOpenNotifications={handleOpenNotifications}
-        onOpenProfile={() => setIsProfileOpen(true)}
-        unreadCount={unreadCount}
         unreadMessagesCount={unreadMessagesCount}
         onSignOut={handleSignOut}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark(!isDark)}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
@@ -239,6 +233,7 @@ export default function App() {
           activeTab={activeTab}
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
           onOpenNotifications={handleOpenNotifications}
+          onOpenProfile={() => setIsProfileOpen(true)}
           unreadCount={unreadCount}
           isDark={isDark}
           onToggleTheme={() => setIsDark(!isDark)}

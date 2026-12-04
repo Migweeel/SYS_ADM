@@ -1,77 +1,33 @@
 import React from 'react';
-import { User, UserRole } from '../types';
 import {
   Activity,
-  Bell,
-  CheckCircle2,
-  Clock,
   GitPullRequest,
   Kanban,
   LayoutDashboard,
   LogOut,
   MessageSquare,
-  Moon,
-  Pencil,
-  Sun,
   X,
 } from 'lucide-react';
 
 export type NavTab = 'workspace' | 'metrics' | 'pulls' | 'kanban' | 'messages';
 
 interface SidebarProps {
-  user: User;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
-  onOpenNotifications: () => void;
-  onOpenProfile: () => void;
-  unreadCount: number;
   unreadMessagesCount: number;
   onSignOut: () => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
 }
 
-const roleFriendlyNames: Record<UserRole, { title: string; color: string; badge: string }> = {
-  Designer: {
-    title: 'Product Designer',
-    color: 'text-indigo-600 dark:text-indigo-400',
-    badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300',
-  },
-  Developer: {
-    title: 'Software Developer',
-    color: 'text-emerald-600 dark:text-emerald-400',
-    badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-  },
-  QA: {
-    title: 'Quality Tester',
-    color: 'text-amber-600 dark:text-amber-400',
-    badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  },
-  Manager: {
-    title: 'Team Manager',
-    color: 'text-purple-600 dark:text-purple-400',
-    badge: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
-  },
-};
-
 export const Sidebar: React.FC<SidebarProps> = ({
-  user,
   activeTab,
   setActiveTab,
-  onOpenNotifications,
-  onOpenProfile,
-  unreadCount,
   unreadMessagesCount,
   onSignOut,
-  isDark,
-  onToggleTheme,
   isOpenMobile,
   onCloseMobile,
 }) => {
-  const roleInfo = roleFriendlyNames[user.role];
-
   const navItems: Array<{
     id: NavTab;
     label: string;
@@ -188,95 +144,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Bottom Section: User Profile & Utility Controls */}
-      <div className="p-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-        
-        {/* Clickable User Profile Card */}
+      {/* Bottom Section: Logout Only */}
+      <div className="p-3 border-t border-slate-100 dark:border-slate-800/80">
         <button
-          type="button"
-          onClick={() => {
-            onOpenProfile();
-            onCloseMobile();
-          }}
-          title="Click to edit profile, username, password, and photo"
-          className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200/70 hover:border-slate-300 dark:border-slate-700/60 dark:hover:border-slate-600 flex items-center justify-between gap-2 transition-colors group cursor-pointer"
+          onClick={onSignOut}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/80 hover:border-rose-200 dark:text-slate-300 dark:border-slate-800 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:border-rose-900/60 transition-colors"
+          title="Sign out of account"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name}
-                className="h-8 w-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700"
-              />
-            ) : (
-              <div className="h-8 w-8 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center font-bold text-xs text-slate-700 dark:text-slate-200 shrink-0">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-            )}
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {user.name}
-                </span>
-                {user.verified ? (
-                  <span title="Approved member">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  </span>
-                ) : (
-                  <span title="Waiting for approval">
-                    <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                  </span>
-                )}
-              </div>
-              <span className={`text-[10px] font-medium truncate ${roleInfo.color}`}>
-                {roleInfo.title}
-              </span>
-            </div>
-          </div>
-          <Pencil className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 shrink-0 transition-colors" />
+          <LogOut className="h-4 w-4" />
+          <span>Logout</span>
         </button>
-
-        {/* Action Controls Row */}
-        <div className="grid grid-cols-3 gap-1 pt-1">
-          {/* Notifications */}
-          <button
-            onClick={() => {
-              onOpenNotifications();
-              onCloseMobile();
-            }}
-            className="relative flex flex-col items-center justify-center py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors"
-            title="Team notifications"
-          >
-            <Bell className="h-4 w-4" />
-            <span className="text-[10px] mt-1 font-medium">Alerts</span>
-            {unreadCount > 0 && (
-              <span className="absolute top-1 right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-semibold text-white">
-                {unreadCount}
-              </span>
-            )}
-          </button>
-
-          {/* Theme Toggle */}
-          <button
-            onClick={onToggleTheme}
-            className="flex flex-col items-center justify-center py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors"
-            title="Toggle light/dark appearance"
-          >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            <span className="text-[10px] mt-1 font-medium">{isDark ? 'Light' : 'Dark'}</span>
-          </button>
-
-          {/* Sign Out */}
-          <button
-            onClick={onSignOut}
-            className="flex flex-col items-center justify-center py-2 rounded-lg text-slate-600 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors"
-            title="Sign out of account"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="text-[10px] mt-1 font-medium">Logout</span>
-          </button>
-        </div>
-
       </div>
 
     </aside>
