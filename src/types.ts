@@ -3,6 +3,7 @@ export type UserRole = 'Designer' | 'Developer' | 'QA' | 'Manager';
 export interface User {
   id: string;
   username: string;
+  email?: string | null;
   name: string;
   role: UserRole;
   verified: boolean;

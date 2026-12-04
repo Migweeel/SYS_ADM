@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ChevronDown,
   Lock,
+  Mail,
 } from 'lucide-react';
 
 interface AuthViewProps {
@@ -23,6 +24,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
   const [selectedRole, setSelectedRole] = useState<UserRole>('Developer');
 
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
 
@@ -34,6 +36,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
     setError(null);
     if (nextMode === 'signup') {
       setUsername('');
+      setEmail('');
       setPassword('');
       if (selectedRole === 'Manager') {
         setSelectedRole('Developer');
@@ -62,6 +65,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
       return;
     }
 
+    if (mode === 'signup' && !email.trim()) {
+      setError('Please enter your email address.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -69,7 +77,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
         const res = await api.signIn(username.trim(), password, selectedRole);
         onSuccess(res.user);
       } else {
-        const res = await api.signUp(username.trim(), password, fullName.trim(), selectedRole);
+        const res = await api.signUp(username.trim(), email.trim(), password, fullName.trim(), selectedRole);
         onSuccess(res.user);
       }
     } catch (err: any) {
@@ -142,28 +150,48 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
             )}
           </div>
 
-          {/* Full Name (Create Account only) */}
+          {/* Full Name & Email (Create Account only) */}
           {mode === 'signup' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Full Name
-              </label>
-              <input
-                type="text"
-                required
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Enter your full name"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 pr-10 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
+                  />
+                  <Mail className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                </div>
+              </div>
+            </>
           )}
 
           {/* Username */}
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Username
+              {mode === 'signin' ? 'Username or Email' : 'Username'}
             </label>
             <input
               type="text"
@@ -171,7 +199,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onSuccess }) => {
               autoComplete="off"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter your username"
+              placeholder={mode === 'signin' ? 'Enter your username or email' : 'Enter your username'}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden transition-colors"
             />
           </div>

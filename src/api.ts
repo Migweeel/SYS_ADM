@@ -45,10 +45,16 @@ export const api = {
     });
   },
 
-  async signUp(username: string, password: string, name: string, role: UserRole): Promise<AuthResponse> {
+  async signUp(
+    username: string,
+    email: string,
+    password: string,
+    name: string,
+    role: UserRole
+  ): Promise<AuthResponse> {
     return fetchJson<AuthResponse>('/api/auth/signup', {
       method: 'POST',
-      body: JSON.stringify({ username, password, name, role }),
+      body: JSON.stringify({ username, email, password, name, role }),
     });
   },
 
@@ -61,6 +67,7 @@ export const api = {
   async updateProfile(data: {
     name?: string;
     username?: string;
+    email?: string;
     currentPassword?: string;
     newPassword?: string;
     avatarUrl?: string | null;

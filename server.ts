@@ -84,6 +84,7 @@ function mapUserRow(row: any): StoredUser {
   return {
     id: row.id,
     username: row.username,
+    email: row.email ?? null,
     name: row.name,
     role: row.role as UserRole,
     salt: row.salt,
@@ -234,7 +235,7 @@ async function getAuthenticatedUser(req: Request): Promise<StoredUser | null> {
   if (!sessionToken) return null;
 
   const res = await query(
-    `SELECT u.id, u.username, u.name, u.role, u.salt, u.password_hash, u.verified, u.avatar_url, u.created_at, s.expires_at
+    `SELECT u.id, u.username, u.email, u.name, u.role, u.salt, u.password_hash, u.verified, u.avatar_url, u.created_at, s.expires_at
      FROM sessions s
      INNER JOIN users u ON u.id = s.user_id
      WHERE s.token = $1
@@ -307,9 +308,9 @@ app.post(
     }
 
     const userRes = await query(
-      `SELECT id, username, name, role, salt, password_hash, verified, avatar_url, created_at
+      `SELECT id, username, email, name, role, salt, password_hash, verified, avatar_url, created_at
        FROM users
-       WHERE LOWER(username) = LOWER($1)
+       WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)
        LIMIT 1`,
       [String(username).trim()]
     );
@@ -359,13 +360,14 @@ app.post(
 app.post(
   '/api/auth/signup',
   asyncHandler(async (req, res) => {
-    const { username, password, name, role } = req.body;
+    const { username, email, password, name, role } = req.body;
 
-    if (!username || !password || !name || !role) {
-      return res.status(400).json({ error: 'All fields (username, password, full name, role) are required.' });
+    if (!username || !email || !password || !name || !role) {
+      return res.status(400).json({ error: 'All fields (full name, email, username, password, role) are required.' });
     }
 
     const cleanUsername = String(username).trim().toLowerCase();
+    const cleanEmail = String(email).trim().toLowerCase();
     const cleanName = String(name).trim();
 
     // Explicit rule: Manager signup is disabled
@@ -381,6 +383,10 @@ app.post(
       return res.status(400).json({ error: 'Invalid role. Must be Designer, Developer, or QA.' });
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
     if (cleanUsername.length < 3) {
       return res.status(400).json({ error: 'Username must be at least 3 characters.' });
     }
@@ -390,11 +396,14 @@ app.post(
     }
 
     const existing = await query(
-      `SELECT id FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
-      [cleanUsername]
+      `SELECT username, email FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($2) LIMIT 1`,
+      [cleanUsername, cleanEmail]
     );
 
     if (existing.rowCount && existing.rowCount > 0) {
+      if (existing.rows[0].email && existing.rows[0].email.toLowerCase() === cleanEmail) {
+        return res.status(409).json({ error: 'An account with this email address already exists.' });
+      }
       return res.status(409).json({ error: 'Username is already taken. Please choose another.' });
     }
 
@@ -403,10 +412,10 @@ app.post(
     const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 
     const insertRes = await query(
-      `INSERT INTO users (id, username, name, role, salt, password_hash, verified, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, FALSE, NOW())
-       RETURNING id, username, name, role, salt, password_hash, verified, avatar_url, created_at`,
-      [id, cleanUsername, cleanName, role, salt, passwordHash]
+      `INSERT INTO users (id, username, email, name, role, salt, password_hash, verified, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, NOW())
+       RETURNING id, username, email, name, role, salt, password_hash, verified, avatar_url, created_at`,
+      [id, cleanUsername, cleanEmail, cleanName, role, salt, passwordHash]
     );
 
     const newUser = mapUserRow(insertRes.rows[0]);
@@ -452,16 +461,17 @@ app.post(
   })
 );
 
-// PATCH /api/profile - Update current user's name, username, password, and profile photo
+// PATCH /api/profile - Update current user's name, username, email, password, and profile photo
 app.patch(
   '/api/profile',
   requireAuth,
   asyncHandler(async (req, res) => {
     const currentUser = (req as any).user as StoredUser;
-    const { name, username, currentPassword, newPassword, avatarUrl } = req.body;
+    const { name, username, email, currentPassword, newPassword, avatarUrl } = req.body;
 
     let nextName = currentUser.name;
     let nextUsername = currentUser.username;
+    let nextEmail = currentUser.email ?? null;
     let nextSalt = currentUser.salt;
     let nextPasswordHash = currentUser.passwordHash;
     let nextAvatarUrl = currentUser.avatarUrl ?? null;
@@ -475,6 +485,25 @@ app.patch(
         return res.status(400).json({ error: 'Full name is too long (max 80 characters).' });
       }
       nextName = cleanName;
+    }
+
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!cleanEmail) {
+        nextEmail = null;
+      } else {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          return res.status(400).json({ error: 'Please enter a valid email address.' });
+        }
+        const emailConflict = await query(
+          `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2 LIMIT 1`,
+          [cleanEmail, currentUser.id]
+        );
+        if (emailConflict.rowCount && emailConflict.rowCount > 0) {
+          return res.status(409).json({ error: 'This email address is already in use by another account.' });
+        }
+        nextEmail = cleanEmail;
+      }
     }
 
     if (username !== undefined) {
@@ -541,10 +570,10 @@ app.patch(
 
       const updateRes = await client.query(
         `UPDATE users
-         SET name = $1, username = $2, salt = $3, password_hash = $4, avatar_url = $5
-         WHERE id = $6
-         RETURNING id, username, name, role, salt, password_hash, verified, avatar_url, created_at`,
-        [nextName, nextUsername, nextSalt, nextPasswordHash, nextAvatarUrl, currentUser.id]
+         SET name = $1, username = $2, email = $3, salt = $4, password_hash = $5, avatar_url = $6
+         WHERE id = $7
+         RETURNING id, username, email, name, role, salt, password_hash, verified, avatar_url, created_at`,
+        [nextName, nextUsername, nextEmail, nextSalt, nextPasswordHash, nextAvatarUrl, currentUser.id]
       );
 
       if (usernameChanged) {
@@ -1145,7 +1174,7 @@ app.post(
 
     if (scope === 'full' || scope === 'team_and_releases') {
       const usersRes = await query(
-        `SELECT id, username, name, role, verified, created_at FROM users ORDER BY created_at ASC`
+        `SELECT id, username, email, name, role, verified, created_at FROM users ORDER BY created_at ASC`
       );
       snapshot.users = usersRes.rows;
       recordCounts.users = usersRes.rows.length;
@@ -1274,7 +1303,7 @@ app.get(
   requireAuth,
   asyncHandler(async (_req, res) => {
     const result = await query(
-      `SELECT id, username, name, role, salt, password_hash, verified, avatar_url, created_at
+      `SELECT id, username, email, name, role, salt, password_hash, verified, avatar_url, created_at
        FROM users
        ORDER BY created_at ASC`
     );
@@ -1298,7 +1327,7 @@ app.post(
       `UPDATE users
        SET verified = TRUE
        WHERE id = $1
-       RETURNING id, username, name, role, salt, password_hash, verified, avatar_url, created_at`,
+       RETURNING id, username, email, name, role, salt, password_hash, verified, avatar_url, created_at`,
       [id]
     );
 

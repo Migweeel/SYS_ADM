@@ -8,6 +8,7 @@ export type UserRole = 'Designer' | 'Developer' | 'QA' | 'Manager';
 export interface StoredUser {
   id: string;
   username: string;
+  email?: string | null;
   name: string;
   role: UserRole;
   salt: string;
@@ -101,6 +102,7 @@ async function initializeDatabase(): Promise<void> {
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
         username TEXT UNIQUE NOT NULL,
+        email TEXT,
         name TEXT NOT NULL,
         role TEXT NOT NULL CHECK (role IN ('Designer', 'Developer', 'QA', 'Manager')),
         salt TEXT NOT NULL,
@@ -111,6 +113,9 @@ async function initializeDatabase(): Promise<void> {
       );
 
       ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email)) WHERE email IS NOT NULL;
+      UPDATE users SET email = username || '@sysops.company' WHERE email IS NULL AND id IN ('usr_mgr_01', 'usr_designer_01', 'usr_dev_01', 'usr_qa_01');
 
       CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY,

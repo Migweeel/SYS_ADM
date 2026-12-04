@@ -169,6 +169,7 @@ export const WorkspaceManager: React.FC<WorkspaceManagerProps> = ({
                             </div>
                             <div className="text-[11px] text-slate-400">
                               @{member.username}
+                              {member.email ? ` · ${member.email}` : ''}
                             </div>
                           </div>
                         </div>

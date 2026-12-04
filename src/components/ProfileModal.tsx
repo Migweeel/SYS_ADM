@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  Mail,
   Trash2,
   User as UserIcon,
   X,
@@ -67,6 +68,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 }) => {
   const [name, setName] = useState(user.name);
   const [username, setUsername] = useState(user.username);
+  const [email, setEmail] = useState(user.email ?? '');
   const [avatarPreview, setAvatarPreview] = useState<string | null>(user.avatarUrl ?? null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -80,6 +82,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (isOpen) {
       setName(user.name);
       setUsername(user.username);
+      setEmail(user.email ?? '');
       setAvatarPreview(user.avatarUrl ?? null);
       setCurrentPassword('');
       setNewPassword('');
@@ -153,12 +156,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       const payload: {
         name: string;
         username: string;
+        email: string;
         avatarUrl: string | null;
         currentPassword?: string;
         newPassword?: string;
       } = {
         name: cleanName,
         username: cleanUsername,
+        email: email.trim().toLowerCase(),
         avatarUrl: avatarPreview,
       };
 
@@ -300,6 +305,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <p className="mt-1 text-[10px] text-slate-400">
                 Letters, numbers, dots, underscores, or hyphens. Used for sign-in and task assignments.
               </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Email Address
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 pr-9 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-slate-900 dark:focus:border-slate-200 focus:outline-hidden"
+                />
+                <Mail className="pointer-events-none absolute right-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              </div>
             </div>
           </div>
 
