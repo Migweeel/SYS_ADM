@@ -12,6 +12,7 @@ import { MetricsView } from './components/MetricsView';
 import { PullRequestsView } from './components/PullRequestsView';
 import { KanbanView } from './components/KanbanView';
 import { MessagesView } from './components/MessagesView';
+import { SystemBackupView } from './components/SystemBackupView';
 import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { ProfileModal } from './components/ProfileModal';
 import { CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
@@ -216,6 +217,7 @@ export default function App() {
       
       {/* Clean Sidebar Navigation */}
       <Sidebar
+        userRole={user.role}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         unreadMessagesCount={unreadMessagesCount}
@@ -284,6 +286,7 @@ export default function App() {
               onUnreadCountChange={setUnreadMessagesCount}
             />
           )}
+          {activeTab === 'backup' && user.role === 'Manager' && <SystemBackupView />}
 
         </main>
       </div>

@@ -50,6 +50,10 @@ const tabTitles: Record<NavTab, { title: string; subtitle: string }> = {
     title: 'Team Messages',
     subtitle: 'Direct messages and group chat with all registered teammates',
   },
+  backup: {
+    title: 'System Backup',
+    subtitle: 'Capture PostgreSQL snapshots and download JSON backups',
+  },
 };
 
 export const Header: React.FC<HeaderProps> = ({

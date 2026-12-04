@@ -1,6 +1,8 @@
 import React from 'react';
+import { UserRole } from '../types';
 import {
   Activity,
+  Database,
   GitPullRequest,
   Kanban,
   LayoutDashboard,
@@ -9,9 +11,10 @@ import {
   X,
 } from 'lucide-react';
 
-export type NavTab = 'workspace' | 'metrics' | 'pulls' | 'kanban' | 'messages';
+export type NavTab = 'workspace' | 'metrics' | 'pulls' | 'kanban' | 'messages' | 'backup';
 
 interface SidebarProps {
+  userRole: UserRole;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   unreadMessagesCount: number;
@@ -21,6 +24,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  userRole,
   activeTab,
   setActiveTab,
   unreadMessagesCount,
@@ -66,6 +70,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <MessageSquare className="h-4 w-4" />,
       badge: unreadMessagesCount,
     },
+    ...(userRole === 'Manager'
+      ? [
+          {
+            id: 'backup' as NavTab,
+            label: 'System Backup',
+            subtitle: 'Snapshots & JSON export',
+            icon: <Database className="h-4 w-4" />,
+          },
+        ]
+      : []),
   ];
 
   const handleNavClick = (tab: NavTab) => {
